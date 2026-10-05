@@ -1,0 +1,563 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Account {
+  id                  String    @id @default(cuid())
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @default(now())
+  user_id             String
+  type                String?
+  provider            String?
+  provider_account_id String?
+  refresh_token       String?
+  access_token        String?
+  expires_at          DateTime?
+  token_type          String?
+  scope               String?
+  id_token            String?
+  session_state       String?
+  user                User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([provider, provider_account_id])
+  @@map("accounts")
+}
+
+model User {
+  id String @id @default(cuid())
+
+  username        String? @unique
+  phone_number    String?
+  email           String? @unique
+  password        String? @db.VarChar(255)
+  work_at_company String? @default("N/A")
+  country         String?
+  city            String?
+
+  // Fees configuration (from the UI sidebar)
+  qualified_leads_fee Float?    @default(0.0)
+  conversion_fee      Float?    @default(0.0)
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @default(now())
+  deleted_at          DateTime?
+  status              Int?      @default(1) @db.SmallInt
+
+  first_name            String?              @db.VarChar(255)
+  last_name             String?              @db.VarChar(255)
+  avatar                String?
+  about_me              String?
+  address               String?
+  type                  UserType?            @default(CLIENT)
+  name                  String?              @db.VarChar(255)
+  location              String?              @db.VarChar(255)
+  language              String?              @db.VarChar(100)
+  billing_id            String?
+  stripe_connect_id     String?
+  balance               Decimal?             @default(0.0) @db.Decimal(10, 2)
+  email_verified_at     DateTime?
+  bio                   String?
+  domain                String?              @unique
+  state                 String?
+  zip_code              String?
+  gender                String?
+  date_of_birth         DateTime?            @db.Date
+  approved_at           DateTime?
+  availability          String?
+  is_two_factor_enabled Int?                 @default(0)
+  two_factor_secret     String?
+  points                Int?                 @default(0)
+  device_type           String?
+  fcm_token             String?
+  sentMessages          Message[]            @relation("messageSender")
+  receivedNotifications Notification[]       @relation("notificationReceiver")
+  sentNotifications     Notification[]       @relation("notificationSender")
+  participants          Participant[]        @relation("participantUser")
+  accounts              Account[]
+  liveStreams           live_streams[]
+  payment_transactions  PaymentTransaction[]
+  role_users            RoleUser[]
+  ucodes                Ucode[]
+  user_payment_methods  UserPaymentMethod[]
+  trades                Trade[]
+  leads                 Lead[]
+  connectionResponses   ConnectionResponse[]
+  targeted_requests     ConnectionRequest[]  @relation("UserTargetedConnections")
+  supportTickets        support_tickets[]
+  giftCards             giftCard[]
+  userRewards           UserReward[]
+
+  new_leads      Boolean @default(true)
+  conection_req  Boolean @default(true)
+  reward_system  Boolean @default(true)
+  support_ticket Boolean @default(true)
+
+  @@map("users")
+}
+
+model Ucode {
+  id          String    @id @default(cuid())
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @default(now())
+  status      Int?      @default(1) @db.SmallInt
+  user_id     String?
+  token       String?
+  email       String?
+  expired_at  DateTime?
+  verified_at DateTime?
+  user        User?     @relation(fields: [user_id], references: [id])
+
+  @@map("ucodes")
+}
+
+model Conversation {
+  id           String        @id @default(cuid())
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  messages     Message[]
+  participants Participant[]
+}
+
+model Participant {
+  id             String       @id @default(cuid())
+  conversationId String
+  userId         String
+  role           String?      @default("participant")
+  joinedAt       DateTime     @default(now())
+  lastReadAt     DateTime?
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation("participantUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+}
+
+model Message {
+  id             String        @id @default(cuid())
+  text           String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  status         MessageStatus @default(PENDING)
+  senderId       String
+  conversationId String
+  attachments    String[]
+  conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User          @relation("messageSender", fields: [senderId], references: [id], onDelete: Cascade)
+}
+
+model NotificationEvent {
+  id            String         @id @default(uuid())
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @default(now()) @updatedAt
+  deleted_at    DateTime?
+  status        Int?           @default(1) @db.SmallInt
+  type          String?
+  text          String?
+  notifications Notification[]
+}
+
+model Notification {
+  id                    String    @id @default(cuid())
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @default(now()) @updatedAt
+  deleted_at            DateTime?
+  read_at               DateTime?
+  status                Int?      @default(1) @db.SmallInt
+  sender_id             String?
+  receiver_id           String?
+  notification_event_id String?
+  entity_id             String?
+
+  // Notification type flags
+  latest_news      Boolean @default(true)
+  sign_of_disaster Boolean @default(true)
+  message_news     Boolean @default(true)
+
+  // Relation
+  notification_event NotificationEvent? @relation(fields: [notification_event_id], references: [id])
+  receiver           User?              @relation("notificationReceiver", fields: [receiver_id], references: [id])
+  sender             User?              @relation("notificationSender", fields: [sender_id], references: [id])
+}
+
+model video_calls {
+  id          String    @id @default(uuid())
+  room_name   String    @unique
+  caller_id   String
+  receiver_id String
+  status      String    @default("pending")
+  started_at  DateTime  @default(now())
+  ended_at    DateTime?
+  duration    Int?
+
+  @@index([caller_id, receiver_id])
+}
+
+model live_streams {
+  id            String    @id @default(uuid())
+  room_name     String    @unique
+  host_id       String
+  title         String?
+  is_active     Boolean   @default(true)
+  recording_url String? // Auto-record houar por S3 link ekhane thakbe
+  status        String    @default("streaming") // streaming, completed, failed
+  created_at    DateTime  @default(now())
+  ended_at      DateTime?
+
+  host User @relation(fields: [host_id], references: [id])
+}
+
+model Role {
+  id               String           @id @default(cuid())
+  created_at       DateTime         @default(now())
+  updated_at       DateTime         @default(now())
+  deleted_at       DateTime?
+  status           Int?             @default(1) @db.SmallInt
+  title            String?
+  name             String?
+  permission_roles PermissionRole[]
+  role_users       RoleUser[]
+  permissions      Permission[]     @relation("PermissionToRole")
+
+  @@map("roles")
+}
+
+model Permission {
+  id               String           @id @default(cuid())
+  created_at       DateTime         @default(now())
+  updated_at       DateTime         @default(now())
+  deleted_at       DateTime?
+  status           Int?             @default(1) @db.SmallInt
+  title            String?
+  action           String?
+  subject          String?
+  conditions       String?
+  fields           String?
+  permission_roles PermissionRole[]
+  roles            Role[]           @relation("PermissionToRole")
+
+  @@map("permissions")
+}
+
+model PermissionRole {
+  created_at    DateTime   @default(now())
+  updated_at    DateTime   @default(now())
+  permission_id String
+  role_id       String
+  permission    Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+  role          Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+
+  @@id([permission_id, role_id])
+  @@map("permission_roles")
+}
+
+model RoleUser {
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now())
+  role_id    String
+  user_id    String
+  role       Role     @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([role_id, user_id])
+  @@map("role_users")
+}
+
+model UserPaymentMethod {
+  id                String    @id @default(cuid())
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @default(now())
+  deleted_at        DateTime?
+  user_id           String?
+  payment_method_id String?
+  checkout_id       String?
+  user              User?     @relation(fields: [user_id], references: [id])
+
+  @@map("user_payment_methods")
+}
+
+model PaymentTransaction {
+  id               String    @id @default(cuid())
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @default(now())
+  deleted_at       DateTime?
+  store_id         String?
+  user_id          String?
+  order_id         String?
+  type             String?   @default("order")
+  withdraw_via     String?   @default("wallet")
+  provider         String?
+  reference_number String?
+  status           String?   @default("pending")
+  raw_status       String?
+  amount           Decimal?
+  currency         String?
+  paid_amount      Decimal?
+  paid_currency    String?
+  user             User?     @relation(fields: [user_id], references: [id])
+
+  @@map("payment_transactions")
+}
+
+model Faq {
+  id         String    @id @default(cuid())
+  created_at DateTime  @default(now())
+  updated_at DateTime  @default(now())
+  deleted_at DateTime?
+  status     Int?      @default(1) @db.SmallInt
+  sort_order Int?      @default(0)
+  question   String?
+  answer     String?
+
+  @@map("faqs")
+}
+
+model Contact {
+  id           String    @id @default(cuid())
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @default(now())
+  deleted_at   DateTime?
+  first_name   String?
+  last_name    String?
+  email        String?
+  phone_number String?
+  message      String?
+
+  @@map("contacts")
+}
+
+model Attachment {
+  id                  String             @id @default(cuid())
+  created_at          DateTime           @default(now())
+  updated_at          DateTime           @default(now())
+  deleted_at          DateTime?
+  name                String?
+  type                String?
+  path                String?
+  lead_id             String?
+  lead                Lead?              @relation(fields: [lead_id], references: [id], onDelete: Cascade)
+  connectionRequest   ConnectionRequest? @relation(fields: [connectionRequestId], references: [id])
+  connectionRequestId String?
+  onboarding_tutorial OnboardingSetting? @relation("TutorialVideo")
+  onboarding_meeting  OnboardingSetting? @relation("MeetingVideo")
+
+  @@map("attachments")
+}
+
+enum UserType {
+  ADMIN
+  CLIENT
+  EDITOR
+  MAID
+  SECRETARY
+  SUP_ADMIN
+  USER
+  SEEKER
+  VOLUNTEER
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  COMPLETED
+  CANCELLED
+}
+
+enum UrgencyLevel {
+  LOW
+  MEDIUM
+  HIGH
+  EMERGENCY
+}
+
+enum RequestCategory {
+  HURRICANE_PREPARATION
+  DURING_STORM
+  RECOVERY_CLEANUP
+  EMERGENCY_NON_911
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+  PENDING
+}
+
+// #####################################################################################
+// #####################################################################################
+
+enum LeadStatus {
+  SCHEDULED
+  ACTIVE
+  SUBMITTED
+  INVALID
+  CLOSED
+}
+
+model Lead {
+  id             String     @id @default(cuid())
+  lead_no        String     @unique @map("lead_no")
+  address        String?
+  name           String?
+  phone          String?
+  notes          String?    @db.Text
+  status         LeadStatus @default(SUBMITTED)
+  scheduled_time DateTime?  @map("scheduled_time")
+  collected      Boolean    @default(false) @map("collected")
+
+  // Timestamps
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now())
+
+  // Lead side-e foreign key thakbe
+  trade_id String? @unique @map("trade_id")
+  trade    Trade?  @relation(fields: [trade_id], references: [id], onDelete: Cascade)
+  user_id  String? @map("user_id")
+  user     User?   @relation(fields: [user_id], references: [id])
+
+  files Attachment[]
+
+  @@index([status])
+  @@index([lead_no])
+  @@map("leads")
+}
+
+enum TradeStatus {
+  ACTIVE
+  PAUSED
+}
+
+model Trade {
+  id     String      @id @default(cuid())
+  name   String
+  status TradeStatus @default(ACTIVE)
+
+  lead Lead?
+
+  created_at         DateTime            @default(now())
+  updated_at         DateTime            @default(now())
+  user               User?               @relation(fields: [userId], references: [id])
+  userId             String?
+  connectionRequests ConnectionRequest[]
+
+  @@map("trades")
+}
+
+enum ConnectionStatus {
+  OPEN
+  CLOSED
+  FULFILLED
+}
+
+model ConnectionRequest {
+  id          String           @id @default(cuid())
+  trade_id    String           @map("trade_id")
+  trade       Trade            @relation(fields: [trade_id], references: [id])
+  location    String?
+  city        String?
+  description String?          @db.Text
+  status      ConnectionStatus @default(OPEN)
+  files       Attachment[]
+
+  targeted_users User[] @relation("UserTargetedConnections")
+
+  // Timestamps
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  // Relationships
+  responses ConnectionResponse[]
+
+  @@map("connection_requests")
+}
+
+model ConnectionResponse {
+  id                    String            @id @default(cuid())
+  connection_request_id String            @map("connection_request_id")
+  connection_request    ConnectionRequest @relation(fields: [connection_request_id], references: [id], onDelete: Cascade)
+  user_id               String            @map("user_id")
+  user                  User              @relation(fields: [user_id], references: [id])
+
+  // Contractor details submitted by user
+  contractor_name  String?          @map("contractor_name")
+  contractor_phone String?          @map("contractor_phone")
+  note             String?          @db.Text
+  status           ConnectionStatus @default(OPEN)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  @@map("connection_responses")
+}
+
+enum SupportStatus {
+  PENDING
+  SOLVED
+  RESOLVED
+}
+
+model support_tickets {
+  id      String @id @default(cuid())
+  user_id String
+  user    User   @relation(fields: [user_id], references: [id])
+
+  // Secretary's input
+  secretary_note String? @db.Text
+
+  // Status tracking
+  status SupportStatus @default(PENDING)
+
+  // Timestamps
+  created_at DateTime  @default(now())
+  updated_at DateTime  @default(now())
+  deleted_at DateTime?
+
+  @@map("support_tickets")
+}
+
+model OnboardingSetting {
+  id String @id @default(uuid())
+
+  // Tutorial Video Fields
+  tutorial_video_id             String?     @unique
+  tutorial_video                Attachment? @relation("TutorialVideo", fields: [tutorial_video_id], references: [id])
+  tutorial_unskippable_duration Int         @default(30)
+
+  // Meeting Video Fields
+  meeting_video_id             String?     @unique
+  meeting_video                Attachment? @relation("MeetingVideo", fields: [meeting_video_id], references: [id])
+  meeting_unskippable_duration Int         @default(30)
+
+  updated_at DateTime @default(now()) @updatedAt
+  created_at DateTime @default(now())
+
+  @@map("onboarding_settings")
+}
+
+model giftCard {
+  id      String  @id @default(cuid())
+  name    String?
+  user_id String?
+  user    User?   @relation(fields: [user_id], references: [id])
+
+  created_at  DateTime     @default(now())
+  updated_at  DateTime     @default(now()) @updatedAt
+  userRewards UserReward[]
+
+  @@map("gift_cards")
+}
+
+model UserReward {
+  id           String   @id @default(cuid())
+  user_id      String   @map("user_id")
+  gift_card_id String   @map("gift_card_id")
+  sent_at      DateTime @default(now()) @map("sent_at")
+
+  // Relations
+  user     User     @relation(fields: [user_id], references: [id])
+  giftCard giftCard @relation(fields: [gift_card_id], references: [id])
+
+  @@map("user_rewards")
+}
